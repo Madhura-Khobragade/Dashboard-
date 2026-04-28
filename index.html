@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ITSM & Zabbix Monitoring Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f4f7f6;
+            margin: 0;
+            padding: 20px;
+        }
+        .header {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        .refresh-container {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        .refresh-button {
+            padding: 12px 24px;
+            cursor: pointer;
+            background: #007bff;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            font-weight: bold;
+        }
+        .refresh-button:hover { background: #0056b3; }
+
+        #statusBanner {
+            text-align: center;
+            padding: 15px;
+            margin-bottom: 20px;
+            border-radius: 10px;
+            color: white;
+            font-weight: bold;
+            transition: 0.5s;
+        }
+
+        /* The Grid System */
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr); /* Exactly 3 columns */
+            gap: 20px;
+        }
+
+        .card {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            min-height: 250px; /* Reduced min-height */
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* This makes a card take up the whole row */
+        .card {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            min-height: 250px; /* Reduced min-height */
+            display: flex;
+            flex-direction: column;
+        }
+
+        h2 {
+            font-size: 1.1rem;
+            color: #333;
+            border-bottom: 2px solid #eee;
+            padding-bottom: 10px;
+            margin-top: 0;
+        }
+
+        .stat-box {
+            display: flex;
+            justify-content: space-around;
+            margin-top: 15px;
+        }
+
+        .stat-value {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: #007bff;
+        }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th { background-color: #007bff; color: white; padding: 10px; text-align: left; border: 1px solid #ddd; }
+        td { padding: 10px; border: 1px solid #ddd; background: #fff; }
+
+        /* Responsive: Stack cards on small screens */
+        @media (max-width: 900px) {
+            .dashboard-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1>System Operations Dashboard</h1>
+        <p>ITSM & Zabbix Real-time Overview (Final Version)</p>
+    </div>
+    
+    <div class="refresh-container">
+        <button onclick="refreshData()" class="refresh-button">Force Manual Refresh</button>
+    </div>
+    
+    <div id="statusBanner" style="background-color: #2ecc71;">
+        SYSTEM STATUS: HEALTHY
+    </div>
+
+    <div class="dashboard-grid">
+        <div class="card">
+            <h2>ITSM Ticket Status</h2>
+            <canvas id="itsmChart"></canvas>
+            <div class="stat-box">
+                <div class="stat-item"><div id="openVal" class="stat-value">12</div><div>Open</div></div>
+                <div class="stat-item"><div class="stat-value">45</div><div>Resolved</div></div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>Zabbix Alert Severity</h2>
+            <canvas id="alertTypeChart"></canvas>
+        </div>
+
+        <div class="card">
+            <h2>Inventory Distribution</h2>
+            <canvas id="inventoryChart"></canvas>
+        </div>
+
+        <div class="card full-width">
+            <h2>Zabbix Asset Inventory</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Host Name</th>
+                        <th>IP Address</th>
+                        <th>Status</th>
+                        <th>OS</th>
+                    </tr>
+                </thead>
+                <tbody id="inventoryTableBody"></tbody>
+            </table>
+        </div>
+
+        <div class="card full-width">
+            <h2>Live Alerts Timeline (Last 24h)</h2>
+            <div style="height: 180px;"> <canvas id="alertsLineChart"></canvas>
+            </div>
+        </div>
+
+        <div class="card full-width">
+            <h2>Recent System Events</h2>
+            <div id="eventLog" style="height: 150px; overflow-y: auto; font-family: monospace; background: #2d3436; color: #fab1a0; padding: 15px; border-radius: 5px; line-height: 1.6;">
+                <div>[System] Dashboard Initialized...</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    // 1. Initialize Charts
+    const itsmChart = new Chart(document.getElementById('itsmChart'), {
+        type: 'pie',
+        data: {
+            labels: ['Open', 'In Progress', 'Resolved', 'Pending'],
+            datasets: [{ data: [12, 19, 45, 8], backgroundColor: ['#ff6384', '#36a2eb', '#4bc0c0', '#ffce56'] }]
+        },
+        options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+    });
+
+    const alertChart = new Chart(document.getElementById('alertTypeChart'), {
+        type: 'doughnut',
+        data: {
+            labels: ['Critical', 'High', 'Warning', 'Info'],
+            datasets: [{ data: [5, 12, 20, 40], backgroundColor: ['#e74c3c', '#e67e22', '#f1c40f', '#3498db'] }]
+        },
+        options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+    });
+
+    const inventoryChart = new Chart(document.getElementById('inventoryChart'), {
+        type: 'bar',
+        data: {
+            labels: ['Servers', 'Storage', 'Network', 'Cloud'],
+            datasets: [{ label: 'Asset Count', data: [65, 30, 80, 45], backgroundColor: '#5f27cd' }]
+        }
+    });
+
+    const alertsLineChart = new Chart(document.getElementById('alertsLineChart'), {
+        type: 'line',
+        data: {
+            labels: ['12am', '4am', '8am', '12pm', '4pm', '8pm'],
+            datasets: [{ 
+                label: 'Active Alerts', 
+                data: [2, 5, 15, 8, 12, 4], 
+                borderColor: '#ff9f43', 
+                backgroundColor: 'rgba(255, 159, 67, 0.1)',
+                tension: 0.4, 
+                fill: true 
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false, // Allows us to control height via CSS
+            plugins: {
+                legend: { display: true }
+            }
+        }
+    });
+
+    // --- FUNCTIONS ---
+
+    function updateSystemStatus() {
+        const criticalAlerts = alertChart.data.datasets[0].data[0]; 
+        const banner = document.getElementById('statusBanner');
+        if (criticalAlerts > 35) {
+            banner.style.backgroundColor = "#e74c3c"; banner.innerText = "SYSTEM STATUS: CRITICAL";
+        } else if (criticalAlerts > 20) {
+            banner.style.backgroundColor = "#f1c40f"; banner.innerText = "SYSTEM STATUS: WARNING";
+        } else {
+            banner.style.backgroundColor = "#2ecc71"; banner.innerText = "SYSTEM STATUS: HEALTHY";
+        }
+    }
+
+    function addToLog() {
+        const log = document.getElementById('eventLog');
+        const time = new Date().toLocaleTimeString();
+        const status = document.getElementById('statusBanner').innerText;
+        const entry = document.createElement('div');
+        entry.innerHTML = `[${time}] ${status}`;
+        log.insertBefore(entry, log.firstChild);
+    }
+
+    function refreshData() {
+        [itsmChart, alertChart, inventoryChart, alertsLineChart].forEach(chart => {
+            chart.data.datasets[0].data = chart.data.datasets[0].data.map(() => Math.floor(Math.random() * 50) + 1);
+            chart.update();
+        });
+        document.getElementById('openVal').innerText = itsmChart.data.datasets[0].data[0];
+        updateSystemStatus();
+        addToLog();
+    }
+
+    function loadInventory() {
+        const inventoryData = [
+            { host: "SRV-PROD-01", ip: "192.168.1.10", status: "Online", os: "Ubuntu 22.04" },
+            { host: "SRV-DB-MASTER", ip: "192.168.1.15", status: "Online", os: "RHEL 9" },
+            { host: "FIREWALL-HQ", ip: "10.0.0.1", status: "Warning", os: "FortiOS" },
+            { host: "USER-PC-MKTG", ip: "192.168.1.104", status: "Offline", os: "Windows 11" }
+        ];
+        document.getElementById('inventoryTableBody').innerHTML = inventoryData.map(item => `
+            <tr>
+                <td>${item.host}</td>
+                <td>${item.ip}</td>
+                <td style="color: ${item.status === 'Online' ? 'green' : 'red'}; font-weight: bold;">${item.status}</td>
+                <td>${item.os}</td>
+            </tr>
+        `).join('');
+    }
+
+    // Initialize
+    loadInventory();
+    setInterval(refreshData, 10000);
+    </script>
+</body>
+</html>
